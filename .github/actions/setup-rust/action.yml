@@ -11,7 +11,7 @@ name: setup-rust
 description: pinned Rust toolchain + cargo cache (SPEC-CI-001) — use after actions/checkout
 inputs:
   nightly:
-    description: install the nightly toolchain (fuzz only)
+    description: install the nightly toolchain (fuzz smoke only)
     required: false
     default: "false"
   cache:

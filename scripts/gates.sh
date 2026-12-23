@@ -374,10 +374,10 @@ rm -f "$g26_tmp"
 # G27: no failure-masking, untrusted-trigger, secret, or script-injection
 # patterns in the gate workflows (§Q12, FR-12, D-3).
 if grep -rnE 'continue-on-error|\|\|[[:space:]]*true|pull_request_target' \
-     .github/workflows/ci.yml .github/workflows/nightly.yml 2>/dev/null; then
+     .github/workflows/*.yml 2>/dev/null; then
   fail "G27: continue-on-error / '|| true' / pull_request_target in a gate workflow"
 fi
-if grep -rn 'secrets\.' .github/workflows/ci.yml .github/workflows/nightly.yml 2>/dev/null; then
+if grep -rn 'secrets\.' .github/workflows/*.yml 2>/dev/null; then
   fail "G27: a gate workflow references a secret (D-3: CI uses no secrets)"
 fi
 # github.event.* must never reach a run: block (script injection). It is safe

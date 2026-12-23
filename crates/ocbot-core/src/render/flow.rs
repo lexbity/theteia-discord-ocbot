@@ -432,6 +432,21 @@ mod tests {
     }
 
     #[test]
+    fn a_draft_echo_skips_empty_scalars_and_empty_array_items() {
+        // An empty string says nothing: the key is omitted, not echoed blank.
+        assert!(draft_echo(r#"{"dir":""}"#).is_empty());
+        // Same for an array whose only item is empty.
+        assert!(draft_echo(r#"{"dir":[""]}"#).is_empty());
+        // A non-empty array item is echoed.
+        assert!(draft_echo(r#"{"dir":["/tmp/x"]}"#).contains("/tmp/x"));
+    }
+
+    #[test]
+    fn every_modal_family_yields_one_sample() {
+        assert_eq!(modal_family_samples().len(), MODAL_FAMILIES.len());
+    }
+
+    #[test]
     fn a_draft_echo_survives_hostile_input_and_is_bounded() {
         assert!(draft_echo("not json").is_empty());
         assert!(draft_echo("[]").is_empty());

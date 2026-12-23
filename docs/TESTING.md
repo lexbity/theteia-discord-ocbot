@@ -7,7 +7,8 @@
 ## The testing estate
 
 ocbot's tests are layered by how much of the world is real.
-Lower layers are fast and run on every PR; the top layers need a live server or a nightly runner.
+Lower layers are fast and run on every PR; the top layers need a live server.
+CI runs on push to `main` and pull requests only — there is no nightly schedule.
 
 ```mermaid
 flowchart TB
@@ -16,19 +17,19 @@ flowchart TB
     contract --> integ["Shell integration tests<br/>full app vs fakes + real git repos"]
     integ --> chaos["Chaos tests<br/>crash points + real SIGKILL"]
     chaos --> live["Live suites (--ignored)<br/>real opencode + real gateway"]
-    unit -.-> fuzz["Fuzz (cargo-fuzz, nightly)"]
+    unit -.-> fuzz["Fuzz (cargo-fuzz, ASan smoke)"]
     contract -.-> mutants["Mutation testing (cargo-mutants)"]
 ```
 
 | Layer | Proves | Runs where |
 |---|---|---|
-| Unit + property | Core decisions are correct and total | Every PR |
-| Client contract | The client speaks the pinned server API, tolerantly | Every PR |
-| Shell integration | Handlers, store, router, loops work end-to-end with fakes | Every PR |
-| Chaos | SIGKILL at any crash point loses no accepted work | Every PR (snapshot) / nightly (real SIGKILL) |
+| Unit + property | Core decisions are correct and total | Every PR / push to main |
+| Client contract | The client speaks the pinned server API, tolerantly | Every PR / push to main |
+| Shell integration | Handlers, store, router, loops work end-to-end with fakes | Every PR / push to main |
+| Chaos | SIGKILL at any crash point loses no accepted work | Every PR / push to main |
 | Live | The real server and gateway contracts | Manually with `--ignored` — never in CI (SPEC-CI-001 NG-1) |
-| Fuzz | Hostile JSON never panics the client | Nightly |
-| Mutation | Tests would catch behavioral mutants | Changed core source per PR/push, full core nightly |
+| Fuzz | Hostile JSON / text never panics the parsers | Every PR / push to main (30 s ASan smoke per target) |
+| Mutation | Tests would catch behavioral mutants | Changed core source per PR / push to main (4 shards) |
 
 ## Running the suites
 
@@ -95,12 +96,14 @@ CI never runs these against a live server, on purpose (SPEC-CI-001 NG-1): a publ
 
 ## Fuzzing
 
-The `fuzz/` directory is a separate cargo-fuzz workspace on the nightly toolchain — excluded from `cargo test --workspace` on purpose.
+The `fuzz/` directory is a separate cargo-fuzz workspace on the nightly toolchain — excluded from `cargo test --workspace` on purpose. CI runs a 30 s ASan smoke on each target; for a longer local run give `-max_total_time` a larger value.
+
+**Always pass `--target x86_64-unknown-linux-gnu`** (or your host triple) with `--sanitizer address`. `cargo-binstall` installs a musl-linked `cargo-fuzz`, whose compile-time default target is `x86_64-unknown-linux-musl`; ASan is incompatible with statically linked libc, and that target is not installed on the runner.
 
 ```sh
 cd fuzz
-cargo fuzz run serde_fuzz --sanitizer address -- -max_total_time=120
-cargo fuzz run surface_fuzz --sanitizer address -- -max_total_time=120
+cargo +nightly fuzz run serde_fuzz --sanitizer address --target x86_64-unknown-linux-gnu -- -max_total_time=120
+cargo +nightly fuzz run surface_fuzz --sanitizer address --target x86_64-unknown-linux-gnu -- -max_total_time=120
 ```
 
 `serde_fuzz` hammers the client's deserialization: unknown fields, missing fields, hostile JSON — every input must produce a `Result`, never a panic.
@@ -109,7 +112,7 @@ cargo fuzz run surface_fuzz --sanitizer address -- -max_total_time=120
 ## Mutation testing
 
 `cargo-mutants` checks that tests would catch real behavior changes.
-Per PR/push, CI mutates every generated mutant in changed `ocbot-core/src` lines. It partitions that complete diff-scoped set across four round-robin jobs; the diff filter excludes unchanged source but does not cap or sample changed code. Nightly still mutates all of `ocbot-core`.
+Per PR/push, CI mutates every generated mutant in changed `ocbot-core/src` lines. It partitions that complete diff-scoped set across four round-robin jobs; the diff filter excludes unchanged source but does not cap or sample changed code. There is no full-core mutation run.
 
 ```sh
 git diff --no-ext-diff --unified=0 origin/main HEAD > /tmp/opencode/core-mutants.diff

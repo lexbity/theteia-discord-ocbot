@@ -1,11 +1,13 @@
-# CI gate for ocbot (SPEC-CI-001 FR-2) — required on `main` via the ruleset
-# applied by scripts/apply-governance.sh (P9).
+# CI gate for ocbot (SPEC-CI-001 FR-2, revised): required on `main` via the
+# ruleset applied by scripts/apply-governance.sh (P9).
 #
-# Coverage gates are per crate (`scripts/coverage.sh`, the enforcement):
-# workspace >= 85, core >= 90, client >= 90, shell >= 80. Mutation testing is
-# scoped to the PR/push diff (4 shards) here; the full-core run lives in
-# nightly.yml. No path filters on this gate (D-6): a required check must always
-# report, so docs-only PRs run the full suite on purpose.
+# Triggers: push to `main` and pull_request only. There is no nightly schedule;
+# deep verification is folded into this gate as a short fuzz smoke and
+# diff-scoped mutation testing, alongside the per-crate coverage gates
+# (scripts/coverage.sh: workspace >= 85, core >= 90, client >= 90, shell >= 80).
+# Mutation testing is scoped to the PR/push diff (4 shards).
+# No path filters on this gate (D-6): a required check must always report, so
+# docs-only PRs run the full suite on purpose.
 #
 # Supply chain (D-4/D-5): every `uses:` is a full 40-char commit SHA with the
 # tag in a trailing comment; taiki-e tool versions pinned 2026-11-08.
@@ -182,6 +184,29 @@ jobs:
             --test-package ocbot-core \
             --cargo-arg=--locked
 
+  fuzz:
+    # Short ASan smoke on the nightly toolchain, folded into the main gate in
+    # place of the deleted nightly fuzz lane. `--target` is REQUIRED:
+    # cargo-binstall installs a musl-linked cargo-fuzz whose compile-time
+    # default target is x86_64-unknown-linux-musl (ASan is incompatible with
+    # statically linked libc and that target is not installed on the runner).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+        with:
+          nightly: "true"
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-fuzz@0.13.2
+      - name: Fuzz serde_fuzz (ASan smoke)
+        working-directory: fuzz
+        run: cargo fuzz run serde_fuzz --sanitizer address --target x86_64-unknown-linux-gnu -- -max_total_time=30
+      - name: Fuzz surface_fuzz (ASan smoke)
+        working-directory: fuzz
+        run: cargo fuzz run surface_fuzz --sanitizer address --target x86_64-unknown-linux-gnu -- -max_total_time=30
+
   machete:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -218,7 +243,7 @@ jobs:
     # green `main` run closes it. Runs on main only — never on PRs. `always()`
     # is required so the job still runs when a needed gate failed; the step
     # conditions pick open-vs-close.
-    needs: [lint-workflows, fmt, lint, test, deny, gates, coverage, mutants, machete, typos, client-publish-dry-run]
+    needs: [lint-workflows, fmt, lint, test, deny, gates, coverage, mutants, fuzz, machete, typos, client-publish-dry-run]
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

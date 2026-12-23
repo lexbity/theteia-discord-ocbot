@@ -165,7 +165,8 @@ pub fn form_playbook(fields: &[FormField]) -> Option<FormPlaybook> {
 #[cfg(test)]
 mod tests {
     use super::{
-        FormField, FormFieldKind, FormOption, MAX_FORM_FIELDS, form_playbook, form_renderable,
+        FormField, FormFieldKind, FormOption, FormPlaybook, GateDecision, MAX_FORM_FIELDS,
+        form_playbook, form_renderable,
     };
 
     fn choice(key: &str, options: &[&str]) -> FormField {
@@ -182,6 +183,33 @@ mod tests {
                     .collect(),
             ),
         }
+    }
+
+    #[test]
+    fn gate_decision_storage_spellings_are_the_wire_words() {
+        assert_eq!(GateDecision::Once.as_str(), "once");
+        assert_eq!(GateDecision::Always.as_str(), "always");
+        assert_eq!(GateDecision::Reject.as_str(), "reject");
+    }
+
+    #[test]
+    fn a_keyless_or_optionless_single_field_is_a_modal() {
+        // A single choice with no key cannot be answered (the reply map has no
+        // key to write), so the fast button path must not claim it.
+        let keyless = vec![FormField {
+            key: String::new(),
+            label: None,
+            kind: FormFieldKind::Choice(vec![FormOption {
+                value: "a".to_owned(),
+                label: "a".to_owned(),
+            }]),
+        }];
+        assert_eq!(form_playbook(&keyless), Some(FormPlaybook::Modal));
+
+        // A choice with zero options has nothing to tap: modal, not an empty
+        // button row.
+        let optionless = vec![choice("pick", &[])];
+        assert_eq!(form_playbook(&optionless), Some(FormPlaybook::Modal));
     }
 
     #[test]

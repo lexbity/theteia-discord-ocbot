@@ -112,10 +112,7 @@ pub fn split_excerpt(text: &str, budget: usize) -> (String, bool) {
     }
     // The budget is bytes; slide back to the nearest char boundary so a
     // codepoint straddling the cut cannot panic.
-    let mut safe = budget.min(text.len());
-    while !text.is_char_boundary(safe) {
-        safe -= 1;
-    }
+    let safe = text.floor_char_boundary(budget.min(text.len()));
     let window = &text[..safe];
     let cut = match window.rfind('\n') {
         Some(index) if index > 0 => index,

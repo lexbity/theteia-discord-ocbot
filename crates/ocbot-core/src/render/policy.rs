@@ -81,11 +81,11 @@ fn strip_fenced_body(content: &str) -> String {
     let Some(open) = content.find("```") else {
         return content.to_owned();
     };
-    let after_open = open + 3;
+    let after_open = &content[open..][3..];
     // Skip the rest of the opening fence line (a language tag).
-    let body_start = content[after_open..]
-        .find('\n')
-        .map_or(content.len(), |newline| after_open + newline + 1);
+    let body_start = after_open
+        .split_once('\n')
+        .map_or(content.len(), |(_, body)| content.len() - body.len());
     let Some(close) = content[body_start..].find("\n```") else {
         // An unterminated fence: keep the headline, drop the tail.
         return content[..open].trim_end().to_owned();
@@ -153,7 +153,22 @@ mod tests {
         assert!(out.attachment.is_none());
         assert!(out.content.contains("✅ completed"));
         assert!(out.content.contains("Δ +12 −3"));
-        assert!(out.content.contains(super::SUPPRESSED_ATTACHMENT_HINT));
+        // The hint sits on its own line after the report, never glued to it.
+        assert!(
+            out.content
+                .ends_with(&format!("\n{}", super::SUPPRESSED_ATTACHMENT_HINT)),
+            "{:?}",
+            out.content
+        );
+    }
+
+    #[test]
+    fn suppressed_attachment_on_empty_content_is_only_the_hint() {
+        let out = apply_surface_policy(
+            &spec("", Some("full body")),
+            &policy(ReportExcerpt::Excerpt, false),
+        );
+        assert_eq!(out.content, super::SUPPRESSED_ATTACHMENT_HINT);
     }
 
     #[test]
@@ -191,5 +206,17 @@ mod tests {
     fn fences_without_a_closing_marker_keep_the_headline() {
         assert_eq!(strip_fenced_body("head\n```\nunterminated"), "head");
         assert_eq!(strip_fenced_body("no fence at all"), "no fence at all");
+    }
+
+    #[test]
+    fn a_fence_at_the_start_is_stripped_without_underflow() {
+        // open == 0: the computed offsets must move forward, never backward.
+        assert_eq!(strip_fenced_body("```\nbody\n```"), "");
+        assert_eq!(strip_fenced_body("```rust\nbody\n```\ntail"), "tail");
+        // The opening fence's language tag is skipped, never echoed in the body.
+        assert_eq!(
+            strip_fenced_body("head\n```rust\nbody\n```\ntail"),
+            "head\ntail"
+        );
     }
 }

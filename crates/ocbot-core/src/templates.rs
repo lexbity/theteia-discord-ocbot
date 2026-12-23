@@ -24,25 +24,17 @@ pub enum TemplateError {
 /// Scan a template and return the slot names in first-appearance order.
 pub fn slots_in(template: &str) -> Result<Vec<String>, TemplateError> {
     let mut slots: Vec<String> = Vec::new();
-    let bytes = template.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'{' {
-            let close = template[index + 1..].find('}');
-            let Some(relative) = close else {
-                return Err(TemplateError::UnknownSlot(vec![
-                    template[index..].to_owned(),
-                ]));
-            };
-            let name = &template[index + 1..index + 1 + relative];
-            if !valid_slot_name(name) {
-                return Err(TemplateError::UnknownSlot(vec![format!("{{{name}}}")]));
-            }
-            slots.push(name.to_owned());
-            index += relative + 2;
-        } else {
-            index += 1;
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let after = rest[open + 1..]
+            .split_once('}')
+            .ok_or_else(|| TemplateError::UnknownSlot(vec![rest[open..].to_owned()]))?;
+        let (name, remainder) = after;
+        if !valid_slot_name(name) {
+            return Err(TemplateError::UnknownSlot(vec![format!("{{{name}}}")]));
         }
+        slots.push(name.to_owned());
+        rest = remainder;
     }
     Ok(slots)
 }
@@ -165,6 +157,30 @@ mod tests {
         let template = "{broken";
         assert!(matches!(
             validate(template),
+            Err(TemplateError::UnknownSlot(_))
+        ));
+    }
+
+    #[test]
+    fn adjacent_single_char_slots_are_scanned_exactly_once() {
+        // The scan must advance past the closing brace by exactly the slot
+        // width; a too-short advance re-enters the same slot (or underflows).
+        assert_eq!(
+            slots_in("{a}{b}").expect("scan"),
+            vec!["a".to_owned(), "b".to_owned()]
+        );
+    }
+
+    #[test]
+    fn slot_names_reject_non_identifier_characters() {
+        // Every character matters: `a-b` is not a slot name even though it
+        // starts with a valid first character.
+        assert!(matches!(
+            slots_in("{a-b}"),
+            Err(TemplateError::UnknownSlot(_))
+        ));
+        assert!(matches!(
+            slots_in("{A}"),
             Err(TemplateError::UnknownSlot(_))
         ));
     }

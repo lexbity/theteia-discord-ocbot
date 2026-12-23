@@ -681,12 +681,15 @@ impl WakePolicy {
             state.last_refill_ms = now;
             return;
         }
-        let elapsed = (now - state.last_refill_ms).min(3_600_000);
-        if elapsed > 0 {
-            let millis = f64::from(i32::try_from(elapsed).unwrap_or(0));
-            state.tokens = f64::from(burst).min(state.tokens + millis / 1000.0 * sustained);
-            state.last_refill_ms = now;
+        // Clamp: a backward clock jump refills nothing (0) and a pathological
+        // forward jump cannot mint more than an hour of tokens.
+        let elapsed = (now - state.last_refill_ms).clamp(0, 3_600_000);
+        if elapsed == 0 {
+            return;
         }
+        let millis = f64::from(i32::try_from(elapsed).unwrap_or(0));
+        state.tokens = f64::from(burst).min(state.tokens + millis / 1000.0 * sustained);
+        state.last_refill_ms = now;
     }
 }
 

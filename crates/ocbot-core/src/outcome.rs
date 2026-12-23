@@ -32,13 +32,6 @@ pub struct AssistantSnapshot {
     pub tokens: Option<TokenCounts>,
 }
 
-impl AssistantSnapshot {
-    /// Construct an empty snapshot (e.g. when no assistant message exists).
-    pub fn empty() -> Self {
-        Self::default()
-    }
-}
-
 /// The terminal classification of a finished session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {

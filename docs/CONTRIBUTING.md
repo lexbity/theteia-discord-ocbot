@@ -104,24 +104,25 @@ No strict Conventional Commits prefix scheme — the summary sentence is the con
 
 ## CI and the PR checklist
 
-CI runs on every push to `main` and every pull request. The required gate lives in `ci.yml`; `nightly.yml` is the deep-verification lane (schedule/dispatch); `release.yml` ships `v*` tags.
+CI runs on every push to `main` and every pull request. There is no scheduled/nightly workflow: the required gate lives entirely in `ci.yml`, and `release.yml` ships `v*` tags.
 
 | Job | Runs |
 |---|---|
 | `lint-workflows` | `actionlint` on the workflow files |
 | `fmt` | `cargo fmt --all -- --check` |
 | `lint` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| `test` | `cargo nextest run --workspace` + doc tests |
+| `test` | `cargo nextest run --workspace` + doc tests + `cargo doc --no-deps` |
 | `deny` | `cargo deny check` (advisories, licenses, bans) |
 | `machete` | Unused dependencies |
-| `doc` | `cargo doc --no-deps` with warnings denied |
 | `gates` | `./scripts/gates.sh` |
 | `coverage` | Per-crate floors — see [TESTING](TESTING.md#coverage) |
-| `mutants` | Mutation check scoped to core decision modules |
+| `mutants` | Mutation check scoped to changed `ocbot-core/src` lines (4 shards) |
+| `fuzz` | Short ASan smoke on both fuzz targets (30 s each) |
 | `typos` | `typos docs README.md` |
 | `client-publish-dry-run` | `cargo publish --dry-run -p opencode-v2-client` |
+| `notify` | Tracks one `ci-failure` issue on `main` |
 
-The nightly workflow (schedule or manual dispatch) runs fuzzing, the full core mutation run, and the real-SIGKILL chaos half. Live-service suites are manual-only (`--ignored`, see [TESTING](TESTING.md#live-tests)) — CI carries no secrets.
+Live-service suites are manual-only (`--ignored`, see [TESTING](TESTING.md#live-tests)) — CI carries no secrets.
 
 Before you open a PR, check locally: fmt, clippy, nextest, gates, and coverage for the crates you touched.
 Keep PRs small; one behavior per PR.

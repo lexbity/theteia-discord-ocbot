@@ -260,7 +260,7 @@ pub struct CasIntent {
 
 #[cfg(test)]
 mod tests {
-    use super::{Event, State, transition};
+    use super::{Column, Event, State, transition};
 
     fn apply(states_events: &[(State, Event)]) -> Option<State> {
         let mut current = states_events.first()?.0;
@@ -328,6 +328,69 @@ mod tests {
     }
 
     #[test]
+    fn is_terminal_is_exactly_the_sealed_states() {
+        // Both directions: a sealed state must answer true, every other state
+        // must answer false (a blanket true/false is not terminality).
+        for state in super::ALL_STATES {
+            let sealed = matches!(state, State::Accepted | State::Parked | State::Discarded);
+            assert_eq!(state.is_terminal(), sealed, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn discard_is_legal_from_every_open_decision_state() {
+        // Staged/Running/Reported/Errored/Aborted each have their own Discard
+        // arm; deleting any one arm would silently strand the action.
+        for state in [
+            State::Staged,
+            State::Running,
+            State::Reported,
+            State::Errored,
+            State::Aborted,
+        ] {
+            assert_eq!(
+                transition(state, Event::Discard),
+                Some(State::Discarded),
+                "{state:?} must discard"
+            );
+        }
+    }
+
+    #[test]
+    fn errored_and_aborted_can_follow_up_or_park() {
+        for state in [State::Errored, State::Aborted] {
+            assert_eq!(transition(state, Event::FollowUp), Some(State::Running));
+            assert_eq!(transition(state, Event::Park), Some(State::Parking));
+        }
+    }
+
+    #[test]
+    fn column_sql_names_are_the_schema_spelling() {
+        let expected = [
+            (Column::SessionId, "session_id"),
+            (Column::StartedAt, "started_at"),
+            (Column::StartHead, "start_head"),
+            (Column::DirtyAtStart, "dirty_at_start"),
+            (Column::ReportMessageId, "report_msg_id"),
+            (Column::ReportFull, "report_full"),
+            (Column::FooterJson, "footer_json"),
+            (Column::OutcomeKind, "outcome_kind"),
+            (Column::EndedAt, "ended_at"),
+            (Column::LastEventAt, "last_event_at"),
+            (Column::PendingCommitSubject, "pending_commit_subject"),
+            (Column::PendingCommitBody, "pending_commit_body"),
+            (Column::ParkBranchName, "park_branch_name"),
+            (Column::ParkStep, "park_step"),
+            (Column::AcceptSha, "accept_sha"),
+            (Column::FollowUps, "followups"),
+            (Column::PromptSent, "prompt_sent"),
+        ];
+        for (column, spelling) in expected {
+            assert_eq!(column.sql(), spelling, "{column:?}");
+        }
+    }
+
+    #[test]
     fn terminal_states_are_sealed() {
         for terminal in [State::Accepted, State::Parked, State::Discarded] {
             for event in [
@@ -353,6 +416,7 @@ mod tests {
         for state in super::ALL_STATES {
             let parsed: State = state.as_str().parse().expect("parses");
             assert_eq!(parsed, state);
+            assert_eq!(state.to_string(), state.as_str());
         }
     }
 }
