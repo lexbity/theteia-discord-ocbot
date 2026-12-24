@@ -27,11 +27,6 @@ Examples of unacceptable behavior:
 - Publishing others' private information, such as a physical or email address, without their explicit permission.
 - Other conduct which could reasonably be considered inappropriate in a professional setting.
 
-## Enforcement responsibilities
-
-Community leaders are responsible for clarifying and enforcing our standards of acceptable behavior and will take appropriate and fair corrective action in response to any behavior that they deem inappropriate, threatening, offensive, or harmful.
-Community leaders have the right and responsibility to remove, edit, or reject comments, commits, code, documentation edits, issues, and other contributions that are not aligned to this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
-
 ## Scope
 
 This Code of Conduct applies within all project spaces, and it also applies when an individual is officially representing the project in public spaces.
